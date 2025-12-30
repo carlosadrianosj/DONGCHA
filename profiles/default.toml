@@ -1,0 +1,39 @@
+# DONGCHA Default Profile
+
+[general]
+max_function_size = 0x100000
+min_function_size = 0x20
+timeout_per_function = 60
+parallel_workers = 4
+
+[cff]
+min_dispatcher_predecessors = 5
+min_blocks_for_detection = 10
+
+[bcf]
+fake_block_threshold = 0.5
+min_fake_blocks = 10
+
+[opaque]
+bss_comparison_threshold = 3
+
+[dead_code]
+unreachable_threshold = 0.2
+min_dead_blocks = 5
+
+[mba]
+bitwise_density_threshold = 0.25
+min_expression_complexity = 15
+
+[string_encryption]
+entropy_threshold = 7.5
+min_string_length = 4
+
+[anti_debug]
+ptrace_patterns = true
+timing_checks = true
+
+[virtualization]
+dispatcher_threshold = 15
+handler_table_min_size = 10
+

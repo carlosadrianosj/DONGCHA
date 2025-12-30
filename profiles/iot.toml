@@ -1,0 +1,16 @@
+# DONGCHA IoT Profile
+
+[general]
+max_function_size = 0x20000
+min_function_size = 0x10
+timeout_per_function = 30
+parallel_workers = 2
+
+[cff]
+min_dispatcher_predecessors = 8
+min_blocks_for_detection = 15
+
+[mba]
+bitwise_density_threshold = 0.25
+min_expression_complexity = 3
+

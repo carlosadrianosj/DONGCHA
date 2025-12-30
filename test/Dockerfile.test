@@ -1,0 +1,67 @@
+FROM ubuntu:22.04
+
+# Avoid interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    python3.11 \
+    python3.11-dev \
+    python3-pip \
+    build-essential \
+    gcc \
+    make \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Radare2 from source (same method as main Dockerfile)
+RUN git clone --depth 1 https://github.com/radareorg/radare2.git /tmp/radare2 && \
+    cd /tmp/radare2 && \
+    ./configure --prefix=/usr/local && \
+    make -j$(nproc) && \
+    make install && \
+    cd / && \
+    rm -rf /tmp/radare2 && \
+    ldconfig
+
+# Verify installation
+RUN r2 -v 2>&1 | head -1
+
+# Create symlink for python
+RUN ln -s /usr/bin/python3.11 /usr/bin/python
+RUN update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.11 1
+
+# Set working directory
+WORKDIR /app
+
+# Copy requirements and install
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy project files
+COPY . .
+
+# Install DONGCHA
+RUN pip install -e .
+
+# Copy test files
+COPY test/ /app/test/
+COPY test_binaries/ /app/test_binaries/
+
+# Build test binary
+WORKDIR /app/test
+RUN make
+
+# Copy binary to test_binaries
+RUN mkdir -p /app/test_binaries && cp test_binary /app/test_binaries/
+
+# Set PATH for Radare2 and verify installation
+ENV PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+RUN export PATH="/usr/local/bin:$PATH" && \
+    (r2 -v 2>&1 | head -1 || echo "Radare2 installed but r2 command not found in PATH")
+
+# Run tests
+WORKDIR /app
+CMD ["bash", "test/test_dongcha.sh"]
+

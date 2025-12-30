@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  dongcha:
+    build: .
+    image: dongcha:latest
+    volumes:
+      - ./:/app
+      - ./test_binaries:/app/test_binaries
+      - dongcha_cache:/app/.cache
+    working_dir: /app
+    command: dongcha detect test_binaries/test_binary --output test_report.json
+    environment:
+      - PYTHONUNBUFFERED=1
+
+volumes:
+  dongcha_cache:
+
