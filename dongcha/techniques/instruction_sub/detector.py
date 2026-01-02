@@ -43,17 +43,22 @@ class InstructionSubTechnique(ObfuscationTechnique):
             # that could be simplified (indicates substitution)
             complex_sequences = 0
             
+            if len(instructions) < 4:
+                continue
+            
             # Check for patterns like: mov + add + xor + and (could be simple add)
+            # ARM64: mov, add, sub, eor, and, orr, lsl, lsr, asr
             for i in range(len(instructions) - 3):
                 seq = instructions[i:i+4]
                 mnemonics = [insn.mnemonic.lower() for insn in seq]
                 
                 # Pattern: multiple arithmetic/bitwise ops in sequence
-                arith_ops = ['add', 'sub', 'xor', 'and', 'or', 'shl', 'shr']
+                arith_ops = ['add', 'sub', 'xor', 'and', 'or', 'shl', 'shr', 'eor', 'orr', 'bic', 'mvn', 'lsl', 'lsr', 'asr', 'mov']
                 if sum(1 for m in mnemonics if any(op in m for op in arith_ops)) >= 3:
                     complex_sequences += 1
             
-            if complex_sequences > 5:
+            # Lower threshold - even 3+ complex sequences is suspicious
+            if complex_sequences >= 3:
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,

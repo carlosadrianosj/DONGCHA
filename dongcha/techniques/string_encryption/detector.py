@@ -62,8 +62,14 @@ class StringEncryptionTechnique(ObfuscationTechnique):
             if not func or func.address == 0:
                 continue
             
+            # Skip if function name suggests it's not a decrypt function (optional)
+            # But still check all functions for patterns
+            
             # Look for decrypt loops and high entropy data references
             instructions = backend.get_instructions(func.start, func.end)
+            
+            if len(instructions) < 5:  # Too small to be a decrypt function
+                continue
             
             # Check for patterns indicating decryption
             decrypt_indicators = 0
@@ -72,29 +78,65 @@ class StringEncryptionTechnique(ObfuscationTechnique):
             # Simple heuristic: look for loops with XOR operations
             xor_count = 0
             loop_indicators = 0
+            xor_in_loop = False
             
-            for insn in instructions:
+            # Track if we're in a loop
+            in_loop = False
+            loop_start_addr = None
+            
+            for i, insn in enumerate(instructions):
                 mnemonic_lower = insn.mnemonic.lower()
+                
+                # Count XOR operations
                 if 'xor' in mnemonic_lower or 'eor' in mnemonic_lower:
                     xor_count += 1
-                if mnemonic_lower in ['loop', 'jne', 'jnz', 'jz']:
+                    if in_loop:
+                        xor_in_loop = True
+                
+                # Detect loop patterns (ARM64: b.ne, b.eq, b, etc.)
+                if any(branch in mnemonic_lower for branch in ['b.', 'bl.', 'bne', 'beq', 'bgt', 'blt', 'bge', 'ble', 'cbz', 'cbnz']):
+                    # Check if this is a backward branch (loop)
+                    if insn.operands:
+                        try:
+                            target_str = insn.operands[0]
+                            # Try to parse as hex address
+                            if target_str.startswith('0x') or target_str.startswith('#'):
+                                target_addr = int(target_str.replace('#', '').replace('0x', ''), 16)
+                                if target_addr < insn.address:  # Backward branch = loop
+                                    in_loop = True
+                                    loop_start_addr = target_addr
+                        except:
+                            pass
                     loop_indicators += 1
                 
-                # Check for references to .rodata with high entropy
-                if rodata_seg.address <= insn.address < rodata_seg.address + rodata_seg.size:
-                    # Read data at referenced address
+                # Check operands for references to .rodata
+                for operand in insn.operands:
                     try:
-                        data = backend.read_bytes(insn.address, 32)
-                        if len(data) >= min_string_length:
-                            entropy = calculate_entropy(data)
-                            if entropy >= entropy_threshold:
-                                high_entropy_refs.append(insn.address)
-                                decrypt_indicators += 1
+                        # Try to extract address from operand
+                        if '0x' in operand or '#' in operand:
+                            addr_str = operand.split('0x')[-1].split('#')[-1].split()[0]
+                            addr = int(addr_str, 16) if addr_str else 0
+                            if rodata_seg and rodata_seg.address <= addr < rodata_seg.address + rodata_seg.size:
+                                # Read data at referenced address
+                                try:
+                                    data = backend.read_bytes(addr, 32)
+                                    if len(data) >= min_string_length:
+                                        entropy = calculate_entropy(data)
+                                        if entropy >= entropy_threshold:
+                                            high_entropy_refs.append(addr)
+                                            decrypt_indicators += 1
+                                except Exception:
+                                    pass
                     except Exception:
                         pass
             
-            # Heuristic: function with XOR operations in loops and high entropy data
-            if xor_count > 5 and loop_indicators > 2 and decrypt_indicators > 0:
+            # Heuristic: function with XOR operations (especially in loops)
+            # Lowered thresholds to be more sensitive
+            # Check if we have XOR operations and loop indicators
+            has_xor_loop = xor_count >= 3 and (loop_indicators >= 1 or xor_in_loop)
+            has_many_xor = xor_count >= 5  # Many XOR ops even without explicit loop detection
+            
+            if has_xor_loop or has_many_xor:
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,

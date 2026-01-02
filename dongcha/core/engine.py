@@ -13,6 +13,7 @@ from dongcha.core.config import Config
 from dongcha.core.registry import get_registry
 from dongcha.core.cache import AnalysisCache
 from dongcha.backends.base import Backend
+from dongcha.integrations.gamba import GAMBAAdapter
 
 
 class AnalysisEngine:
@@ -40,6 +41,17 @@ class AnalysisEngine:
         self.config = Config(profile=profile)
         self.use_cache = use_cache
         self.cache = AnalysisCache() if use_cache else None
+        
+        # Initialize GAMBA++ adapter (if available)
+        self.gamba = None
+        try:
+            self.gamba = GAMBAAdapter()
+            # Check for updates on initialization
+            if self.gamba.check_for_updates():
+                print("[*] GAMBA++ updates available. Use 'dongcha update-gamba' to update.")
+        except Exception:
+            # GAMBA++ not available, continue without it
+            pass
         
         if backend:
             self.backend = backend
@@ -138,6 +150,11 @@ class AnalysisEngine:
                 print(f"[!] WARNING: No functions found for {tech_name}")
             else:
                 print(f"[*] Analyzing {len(functions)} functions for {tech_name}")
+                # Show function names for debugging
+                func_names = [f.name for f in functions[:5]]
+                if len(functions) > 5:
+                    func_names.append(f"... and {len(functions) - 5} more")
+                print(f"    Functions: {', '.join(func_names)}")
         
         # Run detection
         result = technique.detect(self.backend, func_addr)

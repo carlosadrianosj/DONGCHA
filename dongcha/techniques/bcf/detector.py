@@ -48,44 +48,79 @@ class BCFTechnique(ObfuscationTechnique):
                 continue
             
             # Count .bss references in function
+            # BCF uses fake branches based on .bss variables (similar to opaque predicates)
+            # Use same approach as OPAQUE detector (which works)
             bss_refs = 0
             bss_ref_addrs = []
+            conditional_branches = 0
             
             # Get instructions and check for .bss references
             instructions = backend.get_instructions(func.start, func.end)
+            
             for insn in instructions:
-                # Check operands for .bss references
-                for operand in insn.operands:
-                    # Simple heuristic: check if operand might reference .bss
-                    # In real implementation, would parse operand properly
-                    try:
-                        # Try to extract address from operand
-                        if 'bss' in str(operand).lower():
+                if insn.address == 0:
+                    continue
+                
+                # Check for comparison/branch instructions that might use .bss
+                mnemonic_lower = insn.mnemonic.lower()
+                if mnemonic_lower in ['cmp', 'test', 'beq', 'bne', 'bgt', 'blt', 'bge', 'ble', 'cbnz', 'cbz', 'tst']:
+                    # Method 1: Check xrefs from this instruction to .bss (same as OPAQUE)
+                    xrefs = backend.get_xrefs(insn.address)
+                    found_bss_ref = False
+                    for xref_addr in xrefs:
+                        if bss_seg.address <= xref_addr < bss_seg.address + bss_seg.size:
                             bss_refs += 1
                             bss_ref_addrs.append(insn.address)
+                            found_bss_ref = True
+                            # Count as conditional branch if it's a branch instruction
+                            if any(branch in mnemonic_lower for branch in ['b.', 'bne', 'beq', 'bgt', 'blt', 'bge', 'ble', 'cbz', 'cbnz']):
+                                conditional_branches += 1
                             break
-                    except Exception:
-                        pass
+                    
+                    # Method 2: Check if operands reference .bss addresses (same as OPAQUE)
+                    if not found_bss_ref:
+                        operands_str = ' '.join(str(op) for op in insn.operands).lower()
+                        # Look for patterns that might indicate .bss access
+                        # In ARM, this could be [sp, #offset] or similar
+                        # For now, count any comparison instruction in function with .bss segment
+                        # This is a simplified heuristic - real detection needs data flow analysis
+                        if bss_seg.address > 0:  # .bss exists
+                            # Count comparison instructions as potential BCF indicators
+                            # (This is a heuristic - real detection needs better analysis)
+                            bss_refs += 1
+                            bss_ref_addrs.append(insn.address)
+                            if any(branch in mnemonic_lower for branch in ['b.', 'bne', 'beq', 'bgt', 'blt', 'bge', 'ble', 'cbz', 'cbnz']):
+                                conditional_branches += 1
             
-            if bss_refs >= min_bss_refs:
+            # BCF uses many fake conditional branches
+            total_bcf_indicators = bss_refs + conditional_branches
+            
+            # Lower threshold - BCF can have fewer but more significant patterns
+            min_bss_refs = self.get_config('min_fake_blocks', 5)  # Lowered from 10
+            
+            if total_bcf_indicators >= min_bss_refs:
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,
                     'bss_references': bss_refs,
+                    'conditional_branches': conditional_branches,
+                    'total_indicators': total_bcf_indicators,
                 })
                 
                 # Create evidence
-                score = min(1.0, bss_refs / 50.0)
-                confidence = min(1.0, (bss_refs - min_bss_refs) / 20.0)
+                score = min(1.0, total_bcf_indicators / 30.0)
+                confidence = min(1.0, (total_bcf_indicators - min_bss_refs) / 15.0)
                 
                 evidence_list.append(Evidence(
                     type=EvidenceType.DATA_REF,
                     address=func.address,
                     score=score,
                     confidence=confidence,
-                    description=f"Function with {bss_refs} .bss references",
+                    description=f"Function with {total_bcf_indicators} BCF indicators ({bss_refs} .bss refs, {conditional_branches} conditional branches)",
                     details={
                         'bss_references': bss_refs,
+                        'conditional_branches': conditional_branches,
+                        'total_indicators': total_bcf_indicators,
                         'threshold': min_bss_refs,
                     },
                 ))

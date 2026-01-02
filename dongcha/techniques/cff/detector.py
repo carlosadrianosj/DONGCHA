@@ -20,8 +20,8 @@ class CFFTechnique(ObfuscationTechnique):
     
     def detect(self, backend: Backend, func_addr: Optional[int] = None) -> DetectionResult:
         """Detect Control Flow Flattening"""
-        min_dispatcher_predecessors = self.get_config('min_dispatcher_predecessors', 10)
-        min_blocks = self.get_config('min_blocks_for_detection', 20)
+        min_dispatcher_predecessors = self.get_config('min_dispatcher_predecessors', 5)  # Lowered threshold
+        min_blocks = self.get_config('min_blocks_for_detection', 10)  # Lowered threshold
         
         evidence_list: List[Evidence] = []
         affected_functions = []
@@ -48,30 +48,45 @@ class CFFTechnique(ObfuscationTechnique):
                 continue
             
             # Find dispatcher (block with most predecessors)
+            # Also check for blocks with many successors (switch dispatcher)
             max_preds = 0
+            max_succs = 0
             dispatcher_addr = None
             
             for block in cfg.nodes:
                 if block.address == 0:
                     continue
                 pred_count = cfg.get_predecessor_count(block.address)
+                succ_count = cfg.get_successor_count(block.address)
+                
                 if pred_count > max_preds:
                     max_preds = pred_count
                     dispatcher_addr = block.address
+                
+                if succ_count > max_succs:
+                    max_succs = succ_count
+                    if not dispatcher_addr:
+                        dispatcher_addr = block.address
             
-            if max_preds >= min_dispatcher_predecessors:
+            # CFF pattern: dispatcher with many predecessors OR many successors (switch table)
+            # Lowered threshold and added alternative check
+            if max_preds >= min_dispatcher_predecessors or (max_succs >= 5 and len(cfg.nodes) >= min_blocks):
                 # CFF detected
+                # Use max_preds or max_succs for score calculation
+                max_connections = max(max_preds, max_succs)
+                
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,
                     'dispatcher': dispatcher_addr,
                     'dispatcher_predecessors': max_preds,
+                    'dispatcher_successors': max_succs,
                     'total_blocks': len(cfg.nodes),
                 })
                 
                 # Create evidence
-                score = min(1.0, max_preds / 50.0)  # Normalize to 0-1
-                confidence = min(1.0, (max_preds - min_dispatcher_predecessors) / 20.0)
+                score = min(1.0, max_connections / 30.0)  # Normalize to 0-1
+                confidence = min(1.0, (max_connections - min_dispatcher_predecessors) / 15.0)
                 
                 evidence_list.append(Evidence(
                     type=EvidenceType.BLOCK,

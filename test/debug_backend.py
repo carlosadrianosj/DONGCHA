@@ -25,9 +25,14 @@ try:
     print(f"    Functions from aflj: {len(funcs_json) if funcs_json else 0}")
     
     if funcs_json:
-        print("\n    First 5 functions:")
-        for i, f in enumerate(funcs_json[:5]):
-            print(f"      {i+1}. {f.get('name', 'N/A')} @ {f.get('offset', 0):x} (size: {f.get('size', 0)})")
+        print(f"\n    Total functions from r2: {len(funcs_json)}")
+        print("\n    All functions (first 20):")
+        for i, f in enumerate(funcs_json[:20]):
+            name = f.get('name', 'N/A')
+            addr = f.get('offset', 0)
+            size = f.get('size', 0)
+            is_import = name.startswith('sym.imp.') or name.startswith('imp.')
+            print(f"      {i+1}. {name} @ {addr:x} (size: {size}) {'[IMPORT]' if is_import else ''}")
     
     # Test backend
     print("\n[2] Backend test:")
@@ -36,30 +41,32 @@ try:
     print(f"    Backend.get_functions(): {len(functions)}")
     
     if functions:
-        print("\n    First 5 functions from backend:")
-        for i, f in enumerate(functions[:5]):
+        print(f"\n    Valid functions (after filtering): {len(functions)}")
+        print("\n    All valid functions:")
+        for i, f in enumerate(functions):
             print(f"      {i+1}. {f.name} @ {f.address:x} (size: {f.size}, start: {f.start:x}, end: {f.end:x})")
         
-        # Test one function
-        test_func = functions[0]
-        print(f"\n[3] Testing function: {test_func.name}")
-        
-        blocks = backend.get_basic_blocks(test_func.address)
-        print(f"    Basic blocks: {len(blocks)}")
-        
-        cfg = backend.get_cfg(test_func.address)
-        print(f"    CFG nodes: {len(cfg.nodes)}")
-        print(f"    CFG edges: {len(cfg.edges)}")
-        
-        instructions = backend.get_instructions(test_func.start, test_func.end)
-        print(f"    Instructions: {len(instructions)}")
-        
-        if instructions:
-            print("\n    First 10 instructions:")
-            for i, insn in enumerate(instructions[:10]):
-                print(f"      {i+1}. {insn.mnemonic} {insn.operands} @ {insn.address:x}")
+        # Test first few real functions
+        for idx, test_func in enumerate(functions[:3]):
+            print(f"\n[3.{idx+1}] Testing function: {test_func.name} @ {test_func.address:x}")
+            
+            blocks = backend.get_basic_blocks(test_func.address)
+            print(f"    Basic blocks: {len(blocks)}")
+            
+            cfg = backend.get_cfg(test_func.address)
+            print(f"    CFG nodes: {len(cfg.nodes)}")
+            print(f"    CFG edges: {len(cfg.edges)}")
+            
+            instructions = backend.get_instructions(test_func.start, test_func.end)
+            print(f"    Instructions: {len(instructions)}")
+            
+            if instructions:
+                print(f"\n    First 10 instructions of {test_func.name}:")
+                for i, insn in enumerate(instructions[:10]):
+                    ops_str = ', '.join(insn.operands) if insn.operands else ''
+                    print(f"      {i+1}. {insn.mnemonic} {ops_str} @ {insn.address:x}")
     else:
-        print("    ❌ NO FUNCTIONS FOUND!")
+        print("    ❌ NO VALID FUNCTIONS FOUND!")
     
     # Test segments
     print("\n[4] Segments:")

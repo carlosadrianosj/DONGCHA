@@ -55,10 +55,18 @@ class AntiDebugTechnique(ObfuscationTechnique):
                 mnemonic_lower = insn.mnemonic.lower()
                 operands_str = ' '.join(insn.operands).lower()
                 
-                # Check for timing checks
-                if mnemonic_lower in ['rdtsc', 'cpuid']:
+                # Check for timing checks (ARM64: mrs for system registers)
+                if mnemonic_lower in ['rdtsc', 'cpuid', 'mrs']:
                     detected_patterns.append('timing')
                     pattern_addrs.append(insn.address)
+            
+            # Check for imports/calls to anti-debug APIs
+            # Look for function names in the function
+            func_name_lower = func.name.lower()
+            for pattern_name, patterns in self.ANTIDEBUG_PATTERNS.items():
+                if any(p.lower() in func_name_lower for p in patterns):
+                    if pattern_name not in detected_patterns:
+                        detected_patterns.append(pattern_name)
             
             # Check string references for API names
             for string in strings:
@@ -67,6 +75,11 @@ class AntiDebugTechnique(ObfuscationTechnique):
                     if any(p.lower() in str_lower for p in patterns):
                         if pattern_name not in detected_patterns:
                             detected_patterns.append(pattern_name)
+            
+            # Check for ptrace in function name (common pattern)
+            if 'ptrace' in func_name_lower or 'anti' in func_name_lower or 'debug' in func_name_lower:
+                if 'ptrace' not in detected_patterns:
+                    detected_patterns.append('ptrace')
             
             if detected_patterns:
                 affected_functions.append({

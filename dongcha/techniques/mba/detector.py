@@ -46,7 +46,8 @@ class MBATechnique(ObfuscationTechnique):
             # Get instructions
             instructions = backend.get_instructions(func.start, func.end)
             
-            if len(instructions) < min_instructions:
+            # Skip if too few instructions
+            if len(instructions) < 5:
                 continue
             
             # Count bitwise operations
@@ -55,6 +56,7 @@ class MBATechnique(ObfuscationTechnique):
             
             for insn in instructions:
                 mnemonic_lower = insn.mnemonic.lower()
+                # Check if mnemonic contains any bitwise operation
                 if any(op in mnemonic_lower for op in bitwise_ops):
                     bitwise_count += 1
                     bitwise_addrs.append(insn.address)
@@ -62,7 +64,17 @@ class MBATechnique(ObfuscationTechnique):
             # Calculate density
             density = bitwise_count / len(instructions) if instructions else 0.0
             
-            if density >= bitwise_threshold:
+            # Adaptive threshold based on function size
+            effective_threshold = bitwise_threshold
+            if len(instructions) < 20:
+                effective_threshold = bitwise_threshold * 0.7  # 30% lower for small functions
+            elif len(instructions) < 30:
+                effective_threshold = bitwise_threshold * 0.85  # 15% lower for medium functions
+            
+            # Also check absolute count for very dense functions
+            has_high_bitwise_count = bitwise_count >= 10  # At least 10 bitwise ops
+            
+            if density >= effective_threshold or has_high_bitwise_count:
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,

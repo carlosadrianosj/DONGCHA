@@ -18,12 +18,17 @@ from dongcha.backends.base import (
 
 def parse_function(r2_func: Dict) -> Function:
     """Parse r2 function JSON to Function object"""
+    # Radare2 uses 'addr' or 'offset' for function address
+    # Also check 'minaddr' as fallback
+    addr = r2_func.get("addr") or r2_func.get("offset") or r2_func.get("minaddr", 0)
+    size = r2_func.get("size", 0)
+    
     return Function(
-        address=r2_func.get("offset", 0),
-        name=r2_func.get("name", f"fcn_{r2_func.get('offset', 0):x}"),
-        size=r2_func.get("size", 0),
-        start=r2_func.get("offset", 0),
-        end=r2_func.get("offset", 0) + r2_func.get("size", 0),
+        address=addr,
+        name=r2_func.get("name", f"fcn_{addr:x}"),
+        size=size,
+        start=addr,
+        end=addr + size,
     )
 
 
@@ -51,8 +56,11 @@ def parse_instruction(r2_op: Dict) -> Instruction:
         mnemonic = ""
         operands = []
     
+    # Radare2 uses 'offset' or 'addr' for instruction address
+    insn_addr = r2_op.get("offset") or r2_op.get("addr", 0)
+    
     return Instruction(
-        address=r2_op.get("offset", 0),
+        address=insn_addr,
         mnemonic=mnemonic,
         operands=operands,
         bytes=bytes.fromhex(r2_op.get("bytes", "")) if r2_op.get("bytes") else b"",

@@ -81,7 +81,28 @@ class Radare2Backend(Backend):
             if not funcs_json:
                 return []
             
-            return [parse_function(f) for f in funcs_json]
+            # Filter out imports and invalid functions
+            valid_funcs = []
+            for f in funcs_json:
+                # Radare2 uses 'addr' or 'offset' for function address
+                addr = f.get('addr') or f.get('offset') or f.get('minaddr', 0)
+                name = f.get('name', '')
+                
+                # Skip imports (PLT functions)
+                if name.startswith('sym.imp.') or name.startswith('imp.'):
+                    continue
+                
+                # Skip functions with invalid addresses
+                if addr == 0:
+                    continue
+                
+                # Skip functions with zero size
+                if f.get('size', 0) == 0:
+                    continue
+                
+                valid_funcs.append(parse_function(f))
+            
+            return valid_funcs
         except Exception as e:
             print(f"[!] Error getting functions: {e}")
             return []
@@ -107,9 +128,10 @@ class Radare2Backend(Backend):
                     if ops_json and 'ops' in ops_json:
                         # Filter out 0 addresses
                         block.instructions = [
-                            op.get('offset', 0) 
+                            op.get('offset') or op.get('addr', 0)
                             for op in ops_json['ops'] 
-                            if op.get('offset', 0) != 0 and block.start <= op.get('offset', 0) < block.end
+                            if (op.get('offset') or op.get('addr', 0)) != 0 
+                            and block.start <= (op.get('offset') or op.get('addr', 0)) < block.end
                         ]
                 except Exception:
                     pass
@@ -131,7 +153,7 @@ class Radare2Backend(Backend):
             
             instructions = []
             for op in ops_json['ops']:
-                op_addr = op.get('offset', 0)
+                op_addr = op.get('offset') or op.get('addr', 0)
                 if op_addr == 0:
                     continue
                 if start <= op_addr < end:
@@ -154,25 +176,60 @@ class Radare2Backend(Backend):
             
             # Get edges from r2
             edges = []
-            for block in blocks:
-                try:
-                    if block.address == 0:
+            block_info_list = self.r2.cmdj(f'afbj @ {func_addr}')
+            
+            if block_info_list:
+                for b in block_info_list:
+                    block_addr = b.get('addr') or b.get('offset', 0)
+                    if block_addr == 0:
                         continue
-                    # Get block info with edges
-                    block_info_list = self.r2.cmdj(f'afbj @ {func_addr}')
-                    if block_info_list:
-                        for b in block_info_list:
-                            if b.get('addr') == block.address:
-                                # Get jump targets (filter out 0 addresses)
-                                jump = b.get('jump', 0)
-                                fail = b.get('fail', 0)
-                                
-                                if jump and jump != 0:
-                                    edges.append((block.address, jump))
-                                if fail and fail != 0:
-                                    edges.append((block.address, fail))
-                except Exception:
-                    pass
+                    
+                    # Get jump targets (filter out 0 addresses)
+                    jump = b.get('jump', 0)
+                    fail = b.get('fail', 0)
+                    
+                    if jump and jump != 0:
+                        edges.append((block_addr, jump))
+                    if fail and fail != 0:
+                        edges.append((block_addr, fail))
+            
+            # Also try to get edges from instructions (for better coverage)
+            # This helps when Radare2 doesn't fully analyze the function
+            try:
+                func = self.get_function_at(func_addr)
+                if func:
+                    ops_json = self.r2.cmdj(f'pdfj @ {func_addr}')
+                    if ops_json and 'ops' in ops_json:
+                        for op in ops_json['ops']:
+                            op_addr = op.get('offset') or op.get('addr', 0)
+                            if op_addr == 0:
+                                continue
+                            
+                            mnemonic = op.get('opcode', '').split()[0].lower() if op.get('opcode') else ''
+                            
+                            # Check for jump/call targets in operands
+                            if any(branch in mnemonic for branch in ['b.', 'bl.', 'bne', 'beq', 'bgt', 'blt', 'bge', 'ble', 'cbz', 'cbnz', 'b', 'bl']):
+                                opcode = op.get('opcode', '')
+                                if opcode:
+                                    parts = opcode.split()
+                                    if len(parts) > 1:
+                                        operand = parts[1]
+                                        try:
+                                            # Try to extract address from operand
+                                            if '0x' in operand or '#' in operand:
+                                                target_str = operand.replace('#', '').replace('0x', '').split()[0]
+                                                target_addr = int(target_str, 16) if target_str else 0
+                                                if target_addr != 0 and func.start <= target_addr < func.end:
+                                                    # Find which block this instruction belongs to
+                                                    for block in blocks:
+                                                        if block.start <= op_addr < block.end:
+                                                            if (block.address, target_addr) not in edges:
+                                                                edges.append((block.address, target_addr))
+                                                            break
+                                        except Exception:
+                                            pass
+            except Exception:
+                pass
             
             return build_cfg_from_blocks(blocks, edges)
         except Exception as e:

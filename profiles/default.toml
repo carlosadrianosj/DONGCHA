@@ -9,10 +9,11 @@ parallel_workers = 4
 [cff]
 min_dispatcher_predecessors = 5
 min_blocks_for_detection = 10
+min_successors_for_switch = 5
 
 [bcf]
 fake_block_threshold = 0.5
-min_fake_blocks = 10
+min_fake_blocks = 3
 
 [opaque]
 bss_comparison_threshold = 3
@@ -22,8 +23,8 @@ unreachable_threshold = 0.2
 min_dead_blocks = 5
 
 [mba]
-bitwise_density_threshold = 0.25
-min_expression_complexity = 15
+bitwise_density_threshold = 0.15
+min_expression_complexity = 10
 
 [string_encryption]
 entropy_threshold = 7.5

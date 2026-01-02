@@ -81,40 +81,76 @@ class GAMBAAdapter:
             return False
         
         try:
+            # Fetch latest from remote
             subprocess.run(
-                ["git", "-C", str(self.gamba_path), "fetch"],
+                ["git", "-C", str(self.gamba_path), "fetch", "origin"],
                 capture_output=True,
                 timeout=10,
             )
             
+            # Check if we're behind origin/main or origin/master
+            for branch in ["origin/main", "origin/master"]:
+                result = subprocess.run(
+                    ["git", "-C", str(self.gamba_path), "rev-list", "--count", f"HEAD..{branch}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                
+                if result.returncode == 0:
+                    count = int(result.stdout.strip())
+                    if count > 0:
+                        return True
+        except Exception as e:
+            print(f"[!] Error checking for GAMBA++ updates: {e}")
+        
+        return False
+    
+    def update(self, auto: bool = False) -> bool:
+        """
+        Update GAMBA++ to latest version
+        
+        Args:
+            auto: If True, update automatically without checking first
+        
+        Returns:
+            True if update was successful
+        """
+        if not auto and not self.check_for_updates():
+            return False
+        
+        try:
+            print("[*] Updating GAMBA++ to latest version...")
+            
+            # Determine which branch to pull
             result = subprocess.run(
-                ["git", "-C", str(self.gamba_path), "rev-list", "--count", "HEAD..origin/main"],
+                ["git", "-C", str(self.gamba_path), "branch", "-r"],
                 capture_output=True,
                 text=True,
                 timeout=5,
             )
             
-            if result.returncode == 0:
-                count = int(result.stdout.strip())
-                return count > 0
-        except Exception:
-            pass
-        
-        return False
-    
-    def update(self) -> bool:
-        """Update GAMBA++ to latest version"""
-        if not self.check_for_updates():
-            return False
-        
-        try:
-            subprocess.run(
-                ["git", "-C", str(self.gamba_path), "pull"],
+            branch = "main"
+            if "origin/master" in result.stdout:
+                branch = "master"
+            elif "origin/main" in result.stdout:
+                branch = "main"
+            
+            # Pull latest changes
+            pull_result = subprocess.run(
+                ["git", "-C", str(self.gamba_path), "pull", "origin", branch],
                 check=True,
-                timeout=30,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
+            
             self.version = self._check_version()
+            print(f"[+] GAMBA++ updated successfully (version: {self.version})")
             return True
+        except subprocess.CalledProcessError as e:
+            print(f"[!] Error updating GAMBA++: {e.stderr}")
+            return False
         except Exception as e:
             print(f"[!] Error updating GAMBA++: {e}")
             return False

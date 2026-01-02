@@ -48,11 +48,23 @@ class VirtualizationTechnique(ObfuscationTechnique):
             
             for insn in instructions:
                 mnemonic_lower = insn.mnemonic.lower()
-                # Check for indirect jumps/calls
-                if any(op in ' '.join(insn.operands) for op in ['[', 'ptr']):
-                    if 'jmp' in mnemonic_lower or 'br' in mnemonic_lower:
+                operands_str = ' '.join(insn.operands).lower()
+                
+                # Check for indirect jumps/calls (ARM64: br x0, blr x0, etc.)
+                # Indirect = register-based, not immediate
+                is_indirect = False
+                if any(reg in operands_str for reg in ['x0', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15', 'x16', 'x17', 'x18', 'x19', 'x20', 'x21', 'x22', 'x23', 'x24', 'x25', 'x26', 'x27', 'x28', 'x29', 'x30', 'sp', 'lr']):
+                    # Check if it's a jump/call instruction
+                    if 'br' in mnemonic_lower or 'blr' in mnemonic_lower:
+                        is_indirect = True
+                    # Also check for indirect via memory (ldr + br)
+                    if '[' in operands_str and ('br' in mnemonic_lower or 'bl' in mnemonic_lower):
+                        is_indirect = True
+                
+                if is_indirect:
+                    if 'br' in mnemonic_lower:
                         indirect_jumps += 1
-                    elif 'call' in mnemonic_lower or 'bl' in mnemonic_lower:
+                    elif 'bl' in mnemonic_lower or 'blr' in mnemonic_lower:
                         indirect_calls += 1
             
             # Calculate indirect jump/call density
@@ -70,15 +82,20 @@ class VirtualizationTechnique(ObfuscationTechnique):
                     max_preds = pred_count
             
             # VM obfuscation indicators
+            # Lower thresholds for better detection
             vm_score = 0.0
-            if indirect_density > 0.2:
+            if indirect_density > 0.1:  # Lowered from 0.2
                 vm_score += 0.4
-            if max_preds >= dispatcher_threshold:
+            if max_preds >= 5:  # Lowered threshold
                 vm_score += 0.3
-            if indirect_jumps > 10:
+            if indirect_jumps >= 3:  # Lowered from 10
                 vm_score += 0.3
             
-            if vm_score >= 0.5:
+            # Also check for high indirect jump/call count even with lower density
+            if indirect_jumps + indirect_calls >= 5:
+                vm_score += 0.2
+            
+            if vm_score >= 0.4:  # Lowered from 0.5
                 affected_functions.append({
                     'address': func.address,
                     'name': func.name,

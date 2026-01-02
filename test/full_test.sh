@@ -105,18 +105,48 @@ fi
 echo ""
 
 # Parse and display results
-if [ -f test_binaries/test_report.json ]; then
+# Check multiple possible locations
+REPORT_FILE=""
+for loc in "test_binaries/test_report.json" "test_report.json" "/app/test_report.json" "/app/test_binaries/test_report.json"; do
+    if [ -f "$loc" ]; then
+        REPORT_FILE="$loc"
+        break
+    fi
+done
+
+if [ -n "$REPORT_FILE" ]; then
+    echo -e "${GREEN}✓ Found report at: $REPORT_FILE${NC}"
+    echo ""
     echo -e "${YELLOW}📊 Detection Summary:${NC}"
     echo ""
     
     # Use Python to parse JSON and show results
-    python3 << 'PYTHON_SCRIPT'
+    REPORT_FILE="$REPORT_FILE" python3 << 'PYTHON_SCRIPT'
 import json
 import sys
+import os
 
 try:
-    with open('test_binaries/test_report.json', 'r') as f:
-        data = json.load(f)
+    report_file = os.environ.get('REPORT_FILE', 'test_binaries/test_report.json')
+    # Try multiple locations
+    possible_locations = [
+        report_file,
+        'test_binaries/test_report.json',
+        'test_report.json',
+        '/app/test_report.json',
+        '/app/test_binaries/test_report.json'
+    ]
+    
+    data = None
+    for loc in possible_locations:
+        if os.path.exists(loc):
+            with open(loc, 'r') as f:
+                data = json.load(f)
+            break
+    
+    if not data:
+        print("Report file not found in any location")
+        sys.exit(1)
     
     results = data.get('results', {})
     detected = []
@@ -177,14 +207,26 @@ try:
     
 except Exception as e:
     print(f"Error parsing results: {e}")
+    import traceback
+    traceback.print_exc()
     sys.exit(1)
 PYTHON_SCRIPT
 
 else
     echo -e "${RED}✗ Report file not found${NC}"
     echo ""
-    echo "Last 30 lines of output:"
-    tail -30 /tmp/dongcha_test_output.log
+    echo "Searched locations:"
+    echo "  - test_binaries/test_report.json"
+    echo "  - test_report.json"
+    echo "  - /app/test_report.json"
+    echo "  - /app/test_binaries/test_report.json"
+    echo ""
+    echo "Last 50 lines of output:"
+    tail -50 /tmp/dongcha_test_output.log
+    echo ""
+    echo "Checking Docker container for report:"
+    docker run --rm -v "$(pwd)/test_binaries:/app/test_binaries" dongcha-test \
+        bash -c "ls -la /app/*.json /app/test_binaries/*.json 2>/dev/null || echo 'No JSON files found'"
 fi
 
 echo ""

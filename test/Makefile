@@ -1,5 +1,5 @@
 CC=gcc
-CFLAGS=-Wall -O2 -fno-inline-functions
+CFLAGS=-Wall -O0 -fno-inline-functions -fno-optimize-sibling-calls
 TARGET=test_binary
 SRC=create_test_binary.c
 

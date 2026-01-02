@@ -132,20 +132,36 @@ def batch(directory, workers, output):
 
 
 @cli.command()
-def update_gamba():
-    """Update GAMBA++ to latest version"""
+@click.option('--auto', is_flag=True, help='Update automatically without checking first')
+def update_gamba(auto):
+    """Update GAMBA++ to latest version from GitHub"""
+    click.echo("[*] Checking for GAMBA++ updates...")
+    
     try:
         adapter = GAMBAAdapter()
-        if adapter.check_for_updates():
-            click.echo("[*] Updates available. Updating...")
-            if adapter.update():
+        
+        if auto:
+            click.echo("[*] Updating GAMBA++ automatically...")
+            if adapter.update(auto=True):
                 click.echo("[+] GAMBA++ updated successfully")
             else:
                 click.echo("[!] Update failed")
         else:
-            click.echo("[+] GAMBA++ is already up to date")
+            if adapter.check_for_updates():
+                click.echo("[+] Updates available. Updating...")
+                if adapter.update():
+                    click.echo("[+] GAMBA++ updated successfully")
+                else:
+                    click.echo("[!] Update failed")
+            else:
+                click.echo("[+] GAMBA++ is up to date")
+    except RuntimeError as e:
+        click.echo(f"[!] GAMBA++ not found: {e}", err=True)
+        click.echo("[*] Expected location: ../GAMBAplusplus relative to DONGCHA")
+        click.echo("[*] Or set GAMBA_PATH environment variable")
     except Exception as e:
         click.echo(f"[!] Error: {e}", err=True)
+        raise click.Abort()
 
 
 if __name__ == '__main__':

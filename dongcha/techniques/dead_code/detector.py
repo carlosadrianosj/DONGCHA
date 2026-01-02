@@ -39,17 +39,39 @@ class DeadCodeTechnique(ObfuscationTechnique):
             cfg = backend.get_cfg(func.address)
             
             # Find blocks with no predecessors (except entry)
+            # Also check for blocks that are never reached from entry
             unreachable = []
             entry_addr = func.address
             
+            # BFS from entry to find reachable blocks
+            reachable = set()
+            queue = [entry_addr]
+            
+            while queue:
+                current = queue.pop(0)
+                if current in reachable:
+                    continue
+                reachable.add(current)
+                
+                succs = cfg.get_successors(current)
+                for succ in succs:
+                    if succ not in reachable:
+                        queue.append(succ)
+            
+            # Blocks not in reachable set are unreachable
             for block in cfg.nodes:
                 if block.address == entry_addr:
                     continue
                 
-                preds = cfg.get_predecessors(block.address)
-                if not preds:
+                if block.address not in reachable:
                     unreachable.append(block.address)
+                else:
+                    # Also check if block has no predecessors (except entry)
+                    preds = cfg.get_predecessors(block.address)
+                    if not preds:
+                        unreachable.append(block.address)
             
+            # Lower threshold - even 1 unreachable block is suspicious
             if unreachable:
                 affected_functions.append({
                     'address': func.address,

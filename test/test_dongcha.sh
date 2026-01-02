@@ -40,8 +40,13 @@ if ! command -v r2 &> /dev/null; then
 fi
 
 dongcha detect test_binaries/test_binary \
-    --output test_report.json \
+    --output /app/test_report.json \
     --format json
+
+# Also copy to test_binaries for easier access
+if [ -f /app/test_report.json ]; then
+    cp /app/test_report.json test_binaries/test_report.json 2>/dev/null || true
+fi
 
 echo ""
 echo "[*] Checking results..."
