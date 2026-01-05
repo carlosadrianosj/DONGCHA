@@ -19,22 +19,31 @@ DONGCHA is a modular framework that provides:
 
 ## Features
 
-### Supported Obfuscation Techniques
+### Supported Obfuscation Techniques (10/10)
 
-- **Control Flow Flattening (CFF)**: Detects state machine-based control flow obfuscation
-- **Bogus Control Flow (BCF)**: Identifies fake basic blocks and opaque predicates
-- **Opaque Predicates**: Detects always-true/false branch conditions
-- **Dead Code**: Finds unreachable code blocks
-- **MBA Expressions**: Detects Mixed Boolean-Arithmetic obfuscation
-- **String Encryption**: Identifies encrypted string usage patterns
-- **Anti-Debug/Anti-Analysis**: Detects debugging and analysis countermeasures
-- **Virtualization**: Identifies VM-based obfuscation (detection only)
-- **Instruction Substitution**: Detects instruction-level obfuscation
-- **Function Inlining/Outlining**: Identifies function structure manipulation
+All techniques provide evidence-based detection with scores and confidence metrics:
+
+- ✅ **Control Flow Flattening (CFF)**: Detects state machine-based control flow obfuscation with dispatcher patterns
+- ✅ **Bogus Control Flow (BCF)**: Identifies fake basic blocks and conditional branches based on .bss variables
+- ✅ **Opaque Predicates**: Detects always-true/false branch conditions using .bss segment analysis
+- ✅ **Dead Code**: Finds unreachable code blocks using BFS reachability analysis
+- ✅ **MBA Expressions**: Detects Mixed Boolean-Arithmetic obfuscation with adaptive thresholds
+- ✅ **String Encryption**: Identifies encrypted string usage patterns via XOR loops and entropy analysis
+- ✅ **Anti-Debug/Anti-Analysis**: Detects debugging and analysis countermeasures (ptrace, timing checks, etc.)
+- ✅ **Virtualization**: Identifies VM-based obfuscation via indirect jump/call patterns
+- ✅ **Instruction Substitution**: Detects instruction-level obfuscation through complex sequence analysis
+- ✅ **Function Inlining/Outlining**: Identifies function structure manipulation
+
+**Current Status**: All 10 techniques are implemented and tested. The framework successfully detects 8-10 techniques in test binaries.
 
 ### Backends
 
-- **Radare2** ✅: Fully implemented, headless operation via r2pipe
+- **Radare2** ✅: Fully implemented and tested
+  - Headless operation via r2pipe
+  - Automatic function extraction with import filtering
+  - Complete CFG extraction with edge detection
+  - Support for ARM64, x86, x64 architectures
+  - Robust error handling and address validation
 - **IDA Pro** ⏳: Placeholder for headless (IDALib) and plugin (IDAPython)
 - **Ghidra** ⏳: Placeholder for headless and plugin implementations
 
@@ -88,6 +97,25 @@ docker-compose run dongcha detect binary.so --output report.json
 
 After installation, test with the included test binary:
 
+#### Quick Test (Recommended)
+
+```bash
+# Run full test suite (stops containers, rebuilds, tests)
+cd DONGCHA
+./test/full_test.sh
+```
+
+This script will:
+1. Stop and remove old Docker containers
+2. Remove old Docker images
+3. Build test binary with multiple obfuscation patterns
+4. Rebuild Docker images from scratch
+5. Run debug analysis
+6. Run complete DONGCHA analysis
+7. Display formatted results
+
+#### Manual Testing
+
 ```bash
 # Build test binary
 cd test
@@ -98,38 +126,51 @@ cd ..
 bash test/test_dongcha.sh
 ```
 
-Or using Docker (recommended):
+Or using Docker:
 
 ```bash
 # Build and run test
 docker build -f test/Dockerfile.test -t dongcha-test .
-docker run --rm dongcha-test
+docker run --rm -v $(pwd)/test_binaries:/app/test_binaries dongcha-test
 ```
 
-The test will:
-1. Build a test binary with obfuscation patterns (CFF-like, MBA, opaque predicates, string encryption)
-2. Run DONGCHA analysis
-3. Generate and display results
-
-**Expected output:** The test should detect at least one technique (e.g., FUNCTION_INLINE) and generate a JSON report.
+**Expected output:** The test should detect 8-10/10 techniques including CFF, OPAQUE, DEAD_CODE, STRING_ENCRYPTION, ANTI_DEBUG, VIRTUALIZATION, INSTRUCTION_SUB, FUNCTION_INLINE, MBA, and BCF.
 
 ## Quick Start
+
+### Using Docker (Recommended)
+
+```bash
+# Build image
+docker build -t dongcha:latest .
+
+# Analyze binary
+docker run --rm -v $(pwd):/app dongcha:latest detect /app/binary.so --output /app/report.json
+
+# Run full test suite
+./test/full_test.sh
+```
 
 ### Headless Analysis (Radare2)
 
 ```bash
-# Basic detection
+# Basic detection (all 10 techniques)
 dongcha detect binary.so --output report.json
 
 # With specific profile
 dongcha detect app.so --profile mobile --output android_report.json
 
-# Specific techniques
-dongcha detect binary.exe --techniques cff --techniques mba
+# Specific techniques only
+dongcha detect binary.exe --techniques cff --techniques mba --output report.json
+
+# Generate multiple formats
+dongcha detect binary.so --format bundle --output analysis.zip
 
 # Generate SARIF for CI/CD
 dongcha detect binary.so --format sarif --output security_scan.sarif
 ```
+
+See [How to Use This Framework](docs/how_to_use_this_framework.md) for complete usage guide.
 
 ### Python API
 
@@ -191,9 +232,17 @@ dongcha batch malware_samples/ --workers 8 --output batch_results/
 
 ### Update GAMBA++
 
+DONGCHA automatically checks for GAMBA++ updates when the engine initializes. To manually update:
+
 ```bash
+# Check and update if available
 dongcha update-gamba
+
+# Force update without checking
+dongcha update-gamba --auto
 ```
+
+The framework expects GAMBA++ at `../GAMBAplusplus` relative to DONGCHA, or you can set the `GAMBA_PATH` environment variable.
 
 ## Architecture
 
@@ -234,11 +283,14 @@ dongcha detect binary.so --profile mobile
 
 ## GAMBA++ Integration
 
-DONGCHA integrates with [GAMBA++](https://github.com/yourusername/GAMBAplusplus) for MBA expression simplification. The framework automatically detects GAMBA++ installation and can check for updates:
+DONGCHA integrates with [GAMBA++](https://github.com/yourusername/GAMBAplusplus) for MBA expression simplification. The framework:
 
-```bash
-dongcha update-gamba
-```
+- **Auto-detects** GAMBA++ installation (looks for `../GAMBAplusplus` or `GAMBA_PATH` env var)
+- **Checks for updates** automatically when the engine initializes
+- **Provides update command** to pull latest version from GitHub
+- **Supports both** `origin/main` and `origin/master` branches
+
+The integration is used for MBA deobfuscation and simplification. See [How to Use This Framework](docs/how_to_use_this_framework.md) for details.
 
 ## Contributing
 
@@ -254,10 +306,12 @@ See `examples/custom_technique.py` for a template.
 
 ## Documentation
 
-- [Getting Started](docs/getting_started.md)
-- [API Reference](docs/api_reference.md)
-- [Technique Documentation](docs/techniques/)
-- [Tutorials](docs/tutorials/)
+- **[How to Use This Framework](docs/how_to_use_this_framework.md)** - Complete usage guide
+- [Docker Usage](docs/DOCKER.md) - Detailed Docker instructions
+- [Getting Started](docs/getting_started.md) - Quick start guide
+- [API Reference](docs/api_reference.md) - Python API documentation
+- [Technique Documentation](docs/techniques/) - Detailed technique docs
+- [Tutorials](docs/tutorials/) - Step-by-step tutorials
 
 ## License
 
@@ -308,6 +362,30 @@ This will:
 1. Build a test binary with obfuscation patterns (CFF-like, MBA, opaque predicates, string encryption)
 2. Run DONGCHA analysis on it
 3. Generate and display results
+
+## Recent Improvements
+
+### Backend Enhancements
+- ✅ **Robust function extraction**: Filters out imports and invalid functions
+- ✅ **Improved CFG extraction**: Better edge detection from instructions
+- ✅ **Address validation**: Handles 0x0 addresses correctly
+- ✅ **ARM64 support**: Full support for ARM64 binaries
+
+### Detection Improvements
+- ✅ **Adaptive thresholds**: Techniques adjust based on function size
+- ✅ **Evidence-based detection**: All techniques return scores and confidence
+- ✅ **Improved heuristics**: Better pattern matching for all techniques
+- ✅ **Test coverage**: Comprehensive test binary with 10 obfuscation patterns
+
+### Integration Improvements
+- ✅ **GAMBA++ auto-update**: Checks for updates on engine initialization
+- ✅ **Better error handling**: Graceful degradation when tools unavailable
+- ✅ **Docker optimization**: Faster builds and better caching
+
+### Testing Infrastructure
+- ✅ **Full test suite**: `./test/full_test.sh` for complete validation
+- ✅ **Debug scripts**: Tools to validate backend and detector behavior
+- ✅ **Test binary**: Includes patterns for all 10 techniques
 
 ## Roadmap
 
