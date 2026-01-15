@@ -1,12 +1,10 @@
 """
-IDA Pro Backend (Placeholder)
+IDA Pro Backend
 
-TODO: Implement IDA Pro backend using IDAPython/IDALib for headless analysis.
+Provides full IDALib/IDAPython integration for DONGCHA.
+Supports both headless (IDALib) and interactive (IDAPython) modes.
 """
 
-# TODO: Implement IDA backend
-# This will use IDAPython for interactive use and IDALib for headless analysis
-# See: https://www.hex-rays.com/products/ida/support/idapython_docs/
+from dongcha.backends.ida.backend import IDABackend, is_ida_available
 
-__all__ = ["IDABackend"]
-
+__all__ = ["IDABackend", "is_ida_available"]
